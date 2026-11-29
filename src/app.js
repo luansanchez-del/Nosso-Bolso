@@ -33,6 +33,14 @@ const state = {
 };
 
 const $ = (s) => document.querySelector(s);
+
+// Versão das telas. "online" = carregada do GitHub Pages (atualiza sozinha);
+// "no celular" = telas que vieram dentro do APK.
+const VERSAO = 8;
+const ONLINE = location.hostname.endsWith("github.io");
+document.body.classList.add(ONLINE ? "versao-online" : "versao-local");
+const TEXTO_VERSAO = `Versão ${VERSAO} · ${ONLINE ? "online, atualiza sozinha" : "instalada no celular"}`;
+document.querySelectorAll(".versao").forEach((el) => { el.textContent = TEXTO_VERSAO; });
 const brl = (n) => (n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const brl0 = (n) => (n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0, minimumFractionDigits: 0 });
 
@@ -451,7 +459,8 @@ function telaCasa() {
       <button type="submit" class="btn-preto">Convidar</button>
     </form>
     <p class="dica">Depois de convidar, a pessoa instala o app e entra (ou cria a conta) com esse mesmo e-mail.</p>
-    <button class="sair" id="btn-sair">Sair da conta</button>`;
+    <button class="sair" id="btn-sair">Sair da conta</button>
+    <p class="versao-tag"><span class="ponto"></span>${TEXTO_VERSAO}</p>`;
 }
 
 function ligarCasa(raiz) {

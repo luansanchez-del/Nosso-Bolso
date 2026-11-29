@@ -132,6 +132,13 @@ nav.menu svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1
 #captura h3{font-family:var(--serif);font-weight:600;font-size:30px;margin:0}
 #captura p{margin:0;color:var(--sub);font-size:14px;text-align:center}
 #captura .trilho{width:70%;margin:0}
+/* sinal da versão: dourado = online (atualiza sozinha), preto = instalada no APK */
+body.versao-online #fab{background:var(--ouro)}
+body.versao-online::before{content:"";position:fixed;left:0;right:0;top:0;height:calc(env(safe-area-inset-top,0px) + 3px);background:var(--ouro);z-index:40}
+.versao-tag{display:flex;align-items:center;gap:8px;margin-top:26px;font-size:12px;color:var(--sub)}
+.versao-tag .ponto{width:8px;height:8px;border-radius:50%;background:var(--preto)}
+body.versao-online .versao-tag .ponto{background:var(--ouro)}
+.versao{margin-top:28px;font-size:12px;color:var(--sub);text-align:center}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 96px);background:var(--preto);color:#fff;padding:11px 18px;font-size:14px;z-index:20;max-width:88%;text-align:center}
 </style>
 </head>
@@ -152,6 +159,7 @@ nav.menu svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1
     <button type="button" class="link" id="btn-trocar-modo">Não tenho conta. Criar conta</button>
     <button type="button" class="link" id="btn-esqueci">Esqueci a senha</button>
   </form>
+  <p class="versao"></p>
 </section>
 
 <section id="tela-app" hidden>
