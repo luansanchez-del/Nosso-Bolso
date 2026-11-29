@@ -11,6 +11,7 @@ import {
 } from "firebase/firestore";
 import { firebaseConfig } from "./firebase-config.js";
 import { contasIniciais, entradasIniciais } from "./seed.js";
+import { lerComprovante } from "./captura.js";
 
 const app = initializeApp(firebaseConfig);
 const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
@@ -301,6 +302,8 @@ function render() {
   const vt = main.querySelector("#ver-todas");
   if (vt) vt.addEventListener("click", () => { state.aba = "contas"; state.sub = "contas"; render(); });
   main.querySelectorAll("[data-sub]").forEach((b) => b.addEventListener("click", () => { state.sub = b.dataset.sub; render(); }));
+  const cap = main.querySelector("#btn-capturar");
+  if (cap) cap.addEventListener("click", iniciarCaptura);
   const cp = main.querySelector("#btn-copiar");
   if (cp) cp.addEventListener("click", copiarFixas);
   if (state.aba === "casa") ligarCasa(main);
@@ -334,8 +337,42 @@ function telaInicio() {
   const corpo = lista.length
     ? `<ul class="lista">${lista.slice(0, 8).map(linhaConta).join("")}</ul>`
     : `<div class="vazio"><p>${t.contas.length ? "Nada vencendo por agora. Tudo em dia ✓" : "Nenhuma conta neste mês."}</p></div>`;
-  return heroHTML(t) + `<div class="sec"><h2>${titulo}</h2><button id="ver-todas">ver todas</button></div>` + corpo;
+  return heroHTML(t) + `<div class="sec"><h2>${titulo}</h2><button id="ver-todas">ver todas</button></div>` + corpo + CARD_CAPTURA;
 }
+
+const CARD_CAPTURA = `<button class="cap" id="btn-capturar">
+  <span class="cap-ic">📷</span>
+  <span class="cap-tx"><b>Capturar comprovante</b><span>Foto ou print: o app lê e preenche pra você</span></span>
+</button>`;
+
+/* ---------- Captura de comprovante ---------- */
+
+function iniciarCaptura() {
+  const inp = $("#arquivo-captura");
+  inp.value = "";
+  inp.click();
+}
+
+$("#arquivo-captura").addEventListener("change", async (e) => {
+  const arq = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!arq) return;
+  const tela = $("#captura");
+  tela.hidden = false;
+  const progredir = (msg, p) => { $("#captura-msg").textContent = msg; $("#captura-barra").style.width = Math.round(p * 100) + "%"; };
+  progredir("Preparando a imagem…", 0.02);
+  try {
+    const { dados } = await lerComprovante(arq, progredir);
+    tela.hidden = true;
+    folha.hidden = true;
+    abrirConta(null, dados);
+    if (dados.valor == null) toast("Não encontrei o valor. Confira e preencha.");
+    else toast("Confira os dados lidos e toque em Salvar.");
+  } catch (err) {
+    tela.hidden = true;
+    toast(err.message || "Não consegui ler esse comprovante.");
+  }
+});
 
 function telaContas() {
   const t = totaisDoMes(state.mes);
@@ -480,7 +517,7 @@ function fmtNum(n) {
 
 $("#f-cat").innerHTML = CATEGORIAS.map((c) => `<option>${c}</option>`).join("");
 
-function abrirConta(id) {
+function abrirConta(id, lido = null) {
   const c = id ? state.contas.find((x) => x.id === id) : null;
   editando = { tipo: "conta", id: c?.id || null };
   $("#folha-titulo").textContent = c ? "Editar conta" : "Nova conta";
@@ -499,8 +536,18 @@ function abrirConta(id) {
   $("#btn-excluir").hidden = !c;
   $("#btn-excluir").dataset.confirmar = "";
   $("#btn-excluir").textContent = "Excluir";
+  $("#btn-ler").hidden = !!c || !!lido;
+  if (lido) {
+    $("#folha-titulo").textContent = "Comprovante lido";
+    $("#f-nome").value = lido.nome || "";
+    $("#f-cat").value = CATEGORIAS.includes(lido.cat) ? lido.cat : "Outros";
+    $("#f-valor").value = fmtNum(lido.valor ?? null);
+    if (lido.data) $("#f-venc").value = lido.data;
+    $("#f-pago").checked = true; // comprovante = já foi pago
+    $("#f-obs").value = ["Lido do comprovante", lido.forma, lido.parcelas].filter(Boolean).join(" · ");
+  }
   folha.hidden = false;
-  setTimeout(() => $("#f-nome").focus(), 50);
+  if (!lido) setTimeout(() => $("#f-nome").focus(), 50);
 }
 
 function abrirEntrada(id) {
@@ -522,6 +569,7 @@ function abrirEntrada(id) {
 
 $("#fab").addEventListener("click", () => (state.aba === "contas" && state.sub === "entradas" ? abrirEntrada(null) : abrirConta(null)));
 $("#btn-cancelar").addEventListener("click", () => { folha.hidden = true; });
+$("#btn-ler").addEventListener("click", iniciarCaptura);
 folha.addEventListener("click", (e) => { if (e.target === folha) folha.hidden = true; });
 
 $("#form-item").addEventListener("submit", async (ev) => {

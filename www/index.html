@@ -123,6 +123,15 @@ nav.menu svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1
 #btn-salvar{background:var(--preto);color:#fff}
 #btn-excluir{color:var(--erro);font-weight:600;padding:8px}
 
+.cap{display:flex;align-items:center;gap:14px;width:100%;margin-top:26px;padding:16px;border:1px solid var(--preto);text-align:left}
+.cap-ic{flex:none;width:42px;height:42px;border-radius:50%;background:var(--preto);display:grid;place-items:center;font-size:18px}
+.cap-tx b{display:block;font-weight:600;font-size:15px}
+.cap-tx span{font-size:12.5px;color:var(--sub)}
+.btn-ler{border:1px dashed var(--ouro);color:var(--tx);padding:13px;font-weight:500;text-align:center}
+#captura{position:fixed;inset:0;background:rgba(255,255,255,.96);z-index:30;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:18px;padding:30px}
+#captura h3{font-family:var(--serif);font-weight:600;font-size:30px;margin:0}
+#captura p{margin:0;color:var(--sub);font-size:14px;text-align:center}
+#captura .trilho{width:70%;margin:0}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 96px);background:var(--preto);color:#fff;padding:11px 18px;font-size:14px;z-index:20;max-width:88%;text-align:center}
 </style>
 </head>
@@ -172,6 +181,7 @@ nav.menu svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1
 <div id="folha" hidden>
   <form id="form-item">
     <h2 id="folha-titulo">Nova conta</h2>
+    <button type="button" class="btn-ler" id="btn-ler">📷 Ler de um comprovante</button>
     <div id="campos-conta" class="campos">
       <label>Nome<input id="f-nome" placeholder="Ex.: Farmácia"></label>
       <label>Categoria<select id="f-cat"></select></label>
@@ -198,6 +208,14 @@ nav.menu svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1
     </div>
     <button type="button" id="btn-excluir" hidden>Excluir</button>
   </form>
+</div>
+
+<input type="file" id="arquivo-captura" accept="image/*" hidden>
+<div id="captura" hidden>
+  <h3>Lendo comprovante</h3>
+  <div class="trilho"><i id="captura-barra" style="width:0%"></i></div>
+  <p id="captura-msg">Preparando a imagem…</p>
+  <p>A leitura é feita no seu celular. A imagem não é enviada nem guardada.</p>
 </div>
 
 <div id="toast" hidden></div>
