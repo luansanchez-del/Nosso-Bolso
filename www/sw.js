@@ -1,7 +1,7 @@
 // Guarda as telas no celular para o app abrir mesmo sem internet.
 // Com internet, sempre busca a versão mais nova primeiro.
 const CACHE = "nosso-bolso-v9";
-const ARQUIVOS = ["./", "./index.html", "./app.js", "./manifest.json", "./apple-touch-icon.png"];
+const ARQUIVOS = ["./", "./index.html", "./app.js", "./guia.html", "./manifest.json", "./apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQUIVOS)));
