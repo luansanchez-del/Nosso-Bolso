@@ -36,7 +36,7 @@ const $ = (s) => document.querySelector(s);
 
 // Versão das telas. "online" = carregada do GitHub Pages (atualiza sozinha);
 // "no celular" = telas que vieram dentro do APK.
-const VERSAO = 8;
+const VERSAO = 9;
 const ONLINE = location.hostname.endsWith("github.io");
 document.body.classList.add(ONLINE ? "versao-online" : "versao-local");
 const TEXTO_VERSAO = `Versão ${VERSAO} · ${ONLINE ? "online, atualiza sozinha" : "instalada no celular"}`;
