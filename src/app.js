@@ -18,18 +18,22 @@ const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabMana
 
 const CATEGORIAS = ["Carro", "Casa", "Dívidas e empréstimos", "Cartões e lojas", "Pensões", "Impostos", "Saúde", "Pets", "Mercado", "Outros"];
 const MESES_NOME = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const MESES_LONGO = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const ICONE_CAT = { "Carro": "🚗", "Casa": "🏠", "Dívidas e empréstimos": "🏦", "Cartões e lojas": "💳", "Pensões": "👶", "Impostos": "🧾", "Saúde": "💊", "Pets": "🐾", "Mercado": "🛒", "Outros": "•" };
 
 const state = {
   user: null,
   contas: [],
   entradas: [],
   mes: mesDeHoje(),
-  aba: "contas",
+  aba: "inicio",
+  sub: "contas",
   unsub: [],
 };
 
 const $ = (s) => document.querySelector(s);
 const brl = (n) => (n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const brl0 = (n) => (n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0, minimumFractionDigits: 0 });
 
 function mesDeHoje() {
   const d = new Date();
@@ -64,7 +68,7 @@ function valorPagoDe(c) {
   return c.valorPago ?? c.previsto ?? 0;
 }
 function situacao(c) {
-  if (c.pago) return { cls: "pago", txt: "Pago" + (c.pagoPor ? ` · ${c.pagoPor}` : "") };
+  if (c.pago) return { cls: "pago", txt: "Pago" + (c.pagoPor ? ` · ${primeiroNome(c.pagoPor)}` : "") };
   const d = diasEntre(hojeISO(), c.venc);
   if (d < 0) return { cls: "atrasado", txt: `Atrasado ${-d} dia${d === -1 ? "" : "s"}` };
   if (d === 0) return { cls: "breve", txt: "Vence hoje" };
@@ -129,9 +133,8 @@ $("#btn-esqueci").addEventListener("click", async () => {
   }
 });
 
-$("#btn-sair").addEventListener("click", () => signOut(auth));
 
-onAuthStateChanged(auth, (user) => entrar(user));
+onAuthStateChanged(auth, (user) => { if (!new URLSearchParams(location.search).has("demo")) entrar(user); });
 
 /* ---------- Casa (cada conta tem a sua; convidados entram na casa de quem convidou) ---------- */
 
@@ -177,7 +180,6 @@ async function entrar(user) {
   $("#tela-app").hidden = !user;
   if (!user) { ajustarModoLogin(); return; }
   const email = (user.email || "").toLowerCase();
-  $("#usuario").textContent = quem();
   let info;
   try {
     info = await descobrirCasa(user, email);
@@ -192,7 +194,7 @@ async function entrar(user) {
   }
   state.unsub.push(onSnapshot(doc(db, "casas", state.casa), (snap) => {
     state.membros = snap.exists() ? (snap.data().membros || []) : [];
-    if (!$("#folha-pessoas").hidden) renderPessoas();
+    render();
   }, () => {}));
   state.unsub.push(onSnapshot(C("contas"), (snap) => {
     state.contas = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -218,132 +220,142 @@ async function semearSePrimeira() {
   await batch.commit();
 }
 
-/* ---------- Pessoas da casa ---------- */
-
-$("#btn-pessoas").addEventListener("click", () => { renderPessoas(); $("#folha-pessoas").hidden = false; });
-$("#btn-fechar-pessoas").addEventListener("click", () => { $("#folha-pessoas").hidden = true; });
-$("#folha-pessoas").addEventListener("click", (e) => { if (e.target.id === "folha-pessoas") e.target.hidden = true; });
-
-function renderPessoas() {
-  const eu = (state.user?.email || "").toLowerCase();
-  $("#lista-pessoas").innerHTML = state.membros.map((m) => `<li>
-      <span>${esc(m)}${m === eu ? " <small>(você)</small>" : ""}</span>
-      ${m === eu ? "" : `<button type="button" class="remover" data-email="${esc(m)}">Remover</button>`}
-    </li>`).join("");
-  $("#lista-pessoas").querySelectorAll(".remover").forEach((b) => b.addEventListener("click", async () => {
-    if (!b.dataset.ok) { b.dataset.ok = "1"; b.textContent = "Confirmar"; return; }
-    const em = b.dataset.email;
-    await updateDoc(doc(db, "casas", state.casa), { membros: arrayRemove(em) });
-    try { await deleteDoc(doc(db, "convites", em)); } catch (err) { /* sem convite pendente */ }
-    toast(`${em} removido`);
-  }));
-}
-
-$("#form-convite").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const em = $("#convite-email").value.trim().toLowerCase();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return toast("Digite um e-mail válido.");
-  if (state.membros.includes(em)) return toast("Essa pessoa já está na casa.");
-  try {
-    await updateDoc(doc(db, "casas", state.casa), { membros: arrayUnion(em) });
-    await setDoc(doc(db, "convites", em), { casa: state.casa, por: quem(), em: new Date().toISOString() });
-    $("#convite-email").value = "";
-    toast(`Pronto! ${em} já pode entrar no app.`);
-  } catch (err) {
-    toast("Não foi possível convidar: " + (err.code || err.message));
-  }
-});
-
 /* ---------- Navegação ---------- */
 
 $("#mes-ant").addEventListener("click", () => { state.mes = somaMes(state.mes, -1); render(); });
 $("#mes-prox").addEventListener("click", () => { state.mes = somaMes(state.mes, 1); render(); });
-document.querySelectorAll(".aba").forEach((b) => b.addEventListener("click", () => {
+document.querySelectorAll("nav.menu [data-aba]").forEach((b) => b.addEventListener("click", () => {
   state.aba = b.dataset.aba;
   render();
+  window.scrollTo(0, 0);
 }));
 
 /* ---------- Render ---------- */
 
-function render() {
-  if (!state.user) return;
-  const mes = state.mes;
-  $("#mes-nome").textContent = nomeMes(mes);
-  document.querySelectorAll(".aba").forEach((b) => b.classList.toggle("ativa", b.dataset.aba === state.aba));
+function primeiroNome(email) {
+  const n = (email || "").split("@")[0].split(/[._\-0-9]/)[0] || email || "";
+  return n.charAt(0).toUpperCase() + n.slice(1);
+}
+function iconeDe(c) {
+  const n = (c.nome || "").toLowerCase();
+  if (n.includes("água") || n.includes("agua")) return "💧";
+  if (n.includes("energia") || n.includes("luz")) return "⚡";
+  if (n.includes("internet")) return "📶";
+  return ICONE_CAT[c.cat] || "•";
+}
+function saudacao() {
+  const h = new Date().getHours();
+  return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
+}
 
-  const contas = state.contas.filter((c) => c.mes === mes).sort((a, b) => a.venc.localeCompare(b.venc) || a.nome.localeCompare(b.nome));
-  const entradas = state.entradas.filter((e) => e.mes === mes).sort((a, b) => a.fonte.localeCompare(b.fonte));
-
-  const totEnt = entradas.reduce((s, e) => s + (e.previsto || 0), 0);
-  const totDesp = contas.reduce((s, c) => s + (c.previsto || 0), 0);
-  const falta = contas.filter((c) => !c.pago).reduce((s, c) => s + (c.previsto || 0), 0);
+function totaisDoMes(mes) {
+  const contas = state.contas.filter((c) => c.mes === mes);
+  const entradas = state.entradas.filter((e) => e.mes === mes);
+  const ent = entradas.reduce((s, e) => s + (e.previsto || 0), 0);
+  const desp = contas.reduce((s, c) => s + (c.previsto || 0), 0);
   const pago = contas.filter((c) => c.pago).reduce((s, c) => s + valorPagoDe(c), 0);
-  const saldo = totEnt - totDesp;
+  const falta = contas.filter((c) => !c.pago).reduce((s, c) => s + (c.previsto || 0), 0);
+  return { contas, entradas, ent, desp, pago, falta, saldo: ent - desp };
+}
 
-  $("#r-entradas").textContent = brl(totEnt);
-  $("#r-despesas").textContent = brl(totDesp);
-  $("#r-saldo").textContent = brl(saldo);
-  $("#r-saldo").classList.toggle("neg", saldo < 0);
-  $("#r-falta").textContent = brl(falta);
-  const pct = totDesp ? Math.min(100, Math.round((pago / totDesp) * 100)) : 0;
-  $("#r-barra").style.width = pct + "%";
-  $("#r-pct").textContent = `${pct}% das contas pagas`;
+function linhaConta(c) {
+  const s = situacao(c);
+  const dd = c.venc.slice(8);
+  return `<li class="it ${s.cls}">
+    <button class="ic" data-toggle="${c.id}" aria-label="${c.pago ? "Desmarcar pagamento" : "Marcar como pago"}">${c.pago ? "✓" : iconeDe(c)}</button>
+    <button class="nm" data-edit="${c.id}"><b>${esc(c.nome)}</b><span>dia ${dd} · ${esc(c.cat)}</span></button>
+    <button class="vl" data-edit="${c.id}">${brl(c.pago ? valorPagoDe(c) : c.previsto)}<span class="s-${s.cls}">${s.txt}</span></button>
+  </li>`;
+}
+function linhaEntrada(e) {
+  return `<li class="it ${e.recebido ? "pago" : "avencer"}">
+    <button class="ic" data-toggle-ent="${e.id}" aria-label="${e.recebido ? "Desmarcar" : "Marcar como recebido"}">${e.recebido ? "✓" : "↓"}</button>
+    <button class="nm" data-edit-ent="${e.id}"><b>${esc(e.fonte)}</b><span>${e.fixa ? "todo mês" : "neste mês"}</span></button>
+    <button class="vl" data-edit-ent="${e.id}">${brl(e.recebido ? (e.valorRecebido ?? e.previsto) : e.previsto)}<span class="s-${e.recebido ? "pago" : "avencer"}">${e.recebido ? "Recebido" + (e.recebidoPor ? " · " + esc(e.recebidoPor) : "") : "Aguardando"}</span></button>
+  </li>`;
+}
+function ligarLinhas(raiz) {
+  raiz.querySelectorAll("[data-toggle]").forEach((b) => b.addEventListener("click", () => alternarPago(b.dataset.toggle)));
+  raiz.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () => abrirConta(b.dataset.edit)));
+  raiz.querySelectorAll("[data-toggle-ent]").forEach((b) => b.addEventListener("click", () => alternarRecebido(b.dataset.toggleEnt)));
+  raiz.querySelectorAll("[data-edit-ent]").forEach((b) => b.addEventListener("click", () => abrirEntrada(b.dataset.editEnt)));
+}
 
-  const lista = $("#lista");
-  $("#fab").hidden = state.aba === "resumo";
+function render() {
+  if (!state.user || !state.casa) return;
+  const eu = (state.user.email || "").toLowerCase();
+  const membros = state.membros.length ? state.membros : [eu];
+  $("#avatares").innerHTML = membros.slice(0, 3).map((m) => `<span>${esc(primeiroNome(m).charAt(0))}</span>`).join("");
+  $("#saudacao").textContent = saudacao();
+  $("#nomes").textContent = membros.slice(0, 2).map(primeiroNome).join(" & ");
+  $("#mes-nome").textContent = nomeMes(state.mes);
+  document.querySelectorAll("nav.menu [data-aba]").forEach((b) => b.classList.toggle("on", b.dataset.aba === state.aba));
+  $("#fab").hidden = state.aba === "casa";
 
-  if (state.aba === "contas") {
-    if (!contas.length) {
-      lista.innerHTML = vazioMes("contas");
-      ligarCopiar();
-      return;
-    }
-    lista.innerHTML = contas.map((c) => {
-      const s = situacao(c);
-      const [, , dd] = c.venc.split("-");
-      return `<li class="item ${s.cls}" data-id="${c.id}">
-        <button class="check" data-toggle="${c.id}" aria-label="${c.pago ? "Desmarcar pagamento" : "Marcar como pago"}">${c.pago ? "✓" : ""}</button>
-        <div class="info" data-edit="${c.id}">
-          <div class="linha1"><span class="nome">${esc(c.nome)}</span><span class="valor">${brl(c.pago ? valorPagoDe(c) : c.previsto)}</span></div>
-          <div class="linha2"><span class="dia">dia ${dd}</span><span class="cat">${esc(c.cat)}</span><span class="sit">${s.txt}</span></div>
-        </div>
-      </li>`;
-    }).join("");
-    lista.querySelectorAll("[data-toggle]").forEach((b) => b.addEventListener("click", () => alternarPago(b.dataset.toggle)));
-    lista.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () => abrirConta(b.dataset.edit)));
-  } else if (state.aba === "entradas") {
-    if (!entradas.length) {
-      lista.innerHTML = vazioMes("entradas");
-      ligarCopiar();
-      return;
-    }
-    lista.innerHTML = entradas.map((e) => `<li class="item ${e.recebido ? "pago" : "avencer"}">
-        <button class="check" data-toggle="${e.id}" aria-label="${e.recebido ? "Desmarcar" : "Marcar como recebido"}">${e.recebido ? "✓" : ""}</button>
-        <div class="info" data-edit="${e.id}">
-          <div class="linha1"><span class="nome">${esc(e.fonte)}</span><span class="valor">${brl(e.recebido ? (e.valorRecebido ?? e.previsto) : e.previsto)}</span></div>
-          <div class="linha2"><span class="sit">${e.recebido ? "Recebido" + (e.recebidoPor ? ` · ${e.recebidoPor}` : "") : "Aguardando"}</span></div>
-        </div>
-      </li>`).join("");
-    lista.querySelectorAll("[data-toggle]").forEach((b) => b.addEventListener("click", () => alternarRecebido(b.dataset.toggle)));
-    lista.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () => abrirEntrada(b.dataset.edit)));
+  const main = $("#conteudo");
+  if (state.aba === "inicio") main.innerHTML = telaInicio();
+  else if (state.aba === "contas") main.innerHTML = telaContas();
+  else if (state.aba === "resumo") main.innerHTML = telaResumo();
+  else main.innerHTML = telaCasa();
+  ligarLinhas(main);
+  const vt = main.querySelector("#ver-todas");
+  if (vt) vt.addEventListener("click", () => { state.aba = "contas"; state.sub = "contas"; render(); });
+  main.querySelectorAll("[data-sub]").forEach((b) => b.addEventListener("click", () => { state.sub = b.dataset.sub; render(); }));
+  const cp = main.querySelector("#btn-copiar");
+  if (cp) cp.addEventListener("click", copiarFixas);
+  if (state.aba === "casa") ligarCasa(main);
+}
+
+function heroHTML(t) {
+  const pct = t.desp ? Math.min(100, Math.round((t.pago / t.desp) * 100)) : 0;
+  const [, m] = state.mes.split("-");
+  return `<section class="hero">
+    <div class="rotulo">Sobra prevista em ${MESES_LONGO[Number(m) - 1]}</div>
+    <h1 class="${t.saldo < 0 ? "neg" : ""}">${brl0(t.saldo)}</h1>
+    <p>Entram ${brl0(t.ent)} · saem ${brl0(t.desp)}</p>
+    <div class="trilho"><i style="width:${pct}%"></i></div>
+    <div class="minis"><span>${pct}% das contas pagas</span><span>falta ${brl0(t.falta)}</span></div>
+  </section>`;
+}
+
+function telaInicio() {
+  const t = totaisDoMes(state.mes);
+  const hoje = hojeISO();
+  const ehMesAtual = state.mes === mesDeHoje();
+  let lista, titulo;
+  if (ehMesAtual) {
+    titulo = "Esta semana";
+    lista = state.contas.filter((c) => !c.pago && c.mes <= state.mes && diasEntre(hoje, c.venc) <= 7);
   } else {
-    lista.innerHTML = resumoHTML(contas);
+    titulo = "A pagar no mês";
+    lista = t.contas.filter((c) => !c.pago);
   }
+  lista.sort((a, b) => a.venc.localeCompare(b.venc) || a.nome.localeCompare(b.nome));
+  const corpo = lista.length
+    ? `<ul class="lista">${lista.slice(0, 8).map(linhaConta).join("")}</ul>`
+    : `<div class="vazio"><p>${t.contas.length ? "Nada vencendo por agora. Tudo em dia ✓" : "Nenhuma conta neste mês."}</p></div>`;
+  return heroHTML(t) + `<div class="sec"><h2>${titulo}</h2><button id="ver-todas">ver todas</button></div>` + corpo;
+}
+
+function telaContas() {
+  const t = totaisDoMes(state.mes);
+  const seg = `<div class="seg"><button data-sub="contas" class="${state.sub === "contas" ? "on" : ""}">Contas · ${brl0(t.desp)}</button><button data-sub="entradas" class="${state.sub === "entradas" ? "on" : ""}">Entradas · ${brl0(t.ent)}</button></div>`;
+  if (state.sub === "entradas") {
+    const ents = t.entradas.sort((a, b) => a.fonte.localeCompare(b.fonte));
+    return seg + (ents.length ? `<ul class="lista">${ents.map(linhaEntrada).join("")}</ul>` : vazioMes("entradas"));
+  }
+  const contas = t.contas.sort((a, b) => a.venc.localeCompare(b.venc) || a.nome.localeCompare(b.nome));
+  return seg + (contas.length ? `<ul class="lista">${contas.map(linhaConta).join("")}</ul>` : vazioMes("contas"));
 }
 
 function vazioMes(tipo) {
   const ant = somaMes(state.mes, -1);
   const temAnt = (tipo === "contas" ? state.contas : state.entradas).some((x) => x.mes === ant && x.fixa);
-  return `<li class="vazio">
+  return `<div class="vazio">
     <p>Nenhuma ${tipo === "contas" ? "conta" : "entrada"} em ${nomeMes(state.mes)}.</p>
-    ${temAnt ? `<button class="btn" id="btn-copiar">Copiar as fixas de ${nomeMes(ant)}</button>` : ""}
-    <p class="dica">Ou toque em + para lançar uma.</p>
-  </li>`;
-}
-
-function ligarCopiar() {
-  const b = $("#btn-copiar");
-  if (b) b.addEventListener("click", copiarFixas);
+    ${temAnt ? `<button class="btn-linha" id="btn-copiar">Copiar as fixas de ${nomeMes(ant)}</button>` : ""}
+    <p class="dica" style="margin-top:14px">Ou toque em + para lançar.</p>
+  </div>`;
 }
 
 async function copiarFixas() {
@@ -351,9 +363,8 @@ async function copiarFixas() {
   const batch = writeBatch(db);
   let n = 0;
   for (const c of state.contas.filter((x) => x.mes === ant && x.fixa)) {
-    const dia = c.venc.slice(8);
     batch.set(doc(C("contas")), {
-      mes: state.mes, venc: `${state.mes}-${dia}`, nome: c.nome, cat: c.cat, previsto: c.previsto,
+      mes: state.mes, venc: `${state.mes}-${c.venc.slice(8)}`, nome: c.nome, cat: c.cat, previsto: c.previsto,
       fixa: true, pago: false, valorPago: null, pagoPor: null, obs: "",
     });
     n++;
@@ -369,35 +380,65 @@ async function copiarFixas() {
   toast(`${n} lançamentos criados em ${nomeMes(state.mes)}`);
 }
 
-function resumoHTML(contas) {
+function telaResumo() {
+  const t = totaisDoMes(state.mes);
   const porCat = {};
-  for (const c of contas) porCat[c.cat] = (porCat[c.cat] || 0) + (c.previsto || 0);
+  for (const c of t.contas) porCat[c.cat] = (porCat[c.cat] || 0) + (c.previsto || 0);
   const linhas = Object.entries(porCat).sort((a, b) => b[1] - a[1]);
   const max = linhas.length ? linhas[0][1] : 1;
-
-  // saldo acumulado desde o primeiro mês registrado até o mês aberto
   const meses = [...new Set([...state.contas, ...state.entradas].map((x) => x.mes))].sort().filter((m) => m <= state.mes);
   let acum = 0;
   const hist = meses.map((m) => {
-    const ent = state.entradas.filter((e) => e.mes === m).reduce((s, e) => s + (e.previsto || 0), 0);
-    const des = state.contas.filter((c) => c.mes === m).reduce((s, c) => s + (c.previsto || 0), 0);
-    acum += ent - des;
-    return { m, saldo: ent - des, acum };
+    const x = totaisDoMes(m);
+    acum += x.saldo;
+    return { m, saldo: x.saldo, acum };
   });
+  return heroHTML(t) +
+    `<div class="sec"><h2>Para onde vai</h2></div>` +
+    (linhas.map(([cat, v]) => `<div class="cat"><div class="cat-top"><span>${ICONE_CAT[cat] || "•"}&nbsp; ${esc(cat)}</span><span>${brl(v)}</span></div><div class="cat-barra"><i style="width:${Math.max(2, (v / max) * 100)}%"></i></div></div>`).join("") || `<p class="dica">Sem contas neste mês.</p>`) +
+    `<div class="sec"><h2>Mês a mês</h2></div>
+     <table class="hist"><thead><tr><th>Mês</th><th>Sobra</th><th>Acumulado</th></tr></thead><tbody>
+     ${hist.map((h) => `<tr><td>${nomeMes(h.m)}</td><td class="${h.saldo < 0 ? "neg" : ""}">${brl0(h.saldo)}</td><td class="${h.acum < 0 ? "neg" : ""}">${brl0(h.acum)}</td></tr>`).join("")}
+     </tbody></table>`;
+}
 
-  return `<li class="bloco">
-      <h3>Para onde vai o dinheiro em ${nomeMes(state.mes)}</h3>
-      ${linhas.map(([cat, v]) => `<div class="cat-linha">
-        <div class="cat-top"><span>${esc(cat)}</span><span>${brl(v)}</span></div>
-        <div class="cat-barra"><div style="width:${Math.max(3, (v / max) * 100)}%"></div></div>
-      </div>`).join("") || "<p class='dica'>Sem contas neste mês.</p>"}
-    </li>
-    <li class="bloco">
-      <h3>Saldo previsto mês a mês</h3>
-      <table class="hist"><thead><tr><th>Mês</th><th>Saldo</th><th>Acumulado</th></tr></thead><tbody>
-      ${hist.map((h) => `<tr><td>${nomeMes(h.m)}</td><td class="${h.saldo < 0 ? "neg" : ""}">${brl(h.saldo)}</td><td class="${h.acum < 0 ? "neg" : ""}">${brl(h.acum)}</td></tr>`).join("")}
-      </tbody></table>
-    </li>`;
+/* ---------- Casa: pessoas e convites ---------- */
+
+function telaCasa() {
+  const eu = (state.user?.email || "").toLowerCase();
+  return `<div class="sec"><h2>Pessoas desta casa</h2></div>
+    <p class="dica">Quem está aqui vê e altera as mesmas contas.</p>
+    ${state.membros.map((m) => `<div class="pessoa"><span>${esc(m)}${m === eu ? " <small>(você)</small>" : ""}</span>${m === eu ? "" : `<button class="remover" data-email="${esc(m)}">Remover</button>`}</div>`).join("")}
+    <form class="convite" id="form-convite">
+      <input class="campo" id="convite-email" type="email" placeholder="Convidar pelo e-mail">
+      <button type="submit" class="btn-preto">Convidar</button>
+    </form>
+    <p class="dica">Depois de convidar, a pessoa instala o app e entra (ou cria a conta) com esse mesmo e-mail.</p>
+    <button class="sair" id="btn-sair">Sair da conta</button>`;
+}
+
+function ligarCasa(raiz) {
+  raiz.querySelector("#btn-sair").addEventListener("click", () => signOut(auth));
+  raiz.querySelectorAll(".remover").forEach((b) => b.addEventListener("click", async () => {
+    if (!b.dataset.ok) { b.dataset.ok = "1"; b.textContent = "Confirmar"; return; }
+    const em = b.dataset.email;
+    await updateDoc(doc(db, "casas", state.casa), { membros: arrayRemove(em) });
+    try { await deleteDoc(doc(db, "convites", em)); } catch (err) { /* sem convite pendente */ }
+    toast(`${em} removido`);
+  }));
+  raiz.querySelector("#form-convite").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const em = raiz.querySelector("#convite-email").value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return toast("Digite um e-mail válido.");
+    if (state.membros.includes(em)) return toast("Essa pessoa já está na casa.");
+    try {
+      await updateDoc(doc(db, "casas", state.casa), { membros: arrayUnion(em) });
+      await setDoc(doc(db, "convites", em), { casa: state.casa, por: quem(), em: new Date().toISOString() });
+      toast(`Pronto! ${em} já pode entrar no app.`);
+    } catch (err) {
+      toast("Não foi possível convidar: " + (err.code || err.message));
+    }
+  });
 }
 
 /* ---------- Ações ---------- */
@@ -479,7 +520,7 @@ function abrirEntrada(id) {
   folha.hidden = false;
 }
 
-$("#fab").addEventListener("click", () => (state.aba === "entradas" ? abrirEntrada(null) : abrirConta(null)));
+$("#fab").addEventListener("click", () => (state.aba === "contas" && state.sub === "entradas" ? abrirEntrada(null) : abrirConta(null)));
 $("#btn-cancelar").addEventListener("click", () => { folha.hidden = true; });
 folha.addEventListener("click", (e) => { if (e.target === folha) folha.hidden = true; });
 
@@ -556,4 +597,28 @@ function toast(msg) {
 }
 
 // atualiza "vence em X dias" quando o app volta para a frente
+// Prévia com dados de exemplo (abre com ?demo no endereço). Não toca no Firebase.
+if (new URLSearchParams(location.search).has("demo")) {
+  const m = mesDeHoje();
+  const d = (dia) => `${m}-${String(dia).padStart(2, "0")}`;
+  const hj = Number(hojeISO().slice(8));
+  state.user = { email: "ana@exemplo.com" };
+  state.casa = "demo";
+  state.membros = ["ana@exemplo.com", "bruno@exemplo.com"];
+  state.contas = [
+    { id: "1", mes: m, venc: d(Math.max(1, hj - 3)), nome: "Seguro do carro", cat: "Carro", previsto: 283.91, pago: false },
+    { id: "2", mes: m, venc: d(hj), nome: "Água", cat: "Casa", previsto: 150, pago: false },
+    { id: "3", mes: m, venc: d(Math.min(28, hj + 2)), nome: "Energia Elétrica", cat: "Casa", previsto: 210, pago: true, pagoPor: "bruno" },
+    { id: "4", mes: m, venc: d(Math.min(28, hj + 4)), nome: "Internet", cat: "Casa", previsto: 100, pago: false },
+    { id: "5", mes: m, venc: d(Math.min(28, hj + 12)), nome: "Cartão de crédito", cat: "Cartões e lojas", previsto: 1890.4, pago: false },
+    { id: "6", mes: m, venc: d(Math.max(1, hj - 10)), nome: "Financiamento", cat: "Carro", previsto: 1725, pago: true, pagoPor: "ana" },
+  ];
+  state.entradas = [{ id: "e1", mes: m, fonte: "Salário Ana", previsto: 6500, fixa: true }, { id: "e2", mes: m, fonte: "Salário Bruno", previsto: 3265, fixa: true }];
+  $("#tela-login").hidden = true;
+  $("#tela-app").hidden = false;
+  const aba = new URLSearchParams(location.search).get("demo");
+  if (["inicio", "contas", "resumo", "casa"].includes(aba)) state.aba = aba;
+  render();
+}
+
 document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
