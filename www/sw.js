@@ -1,6 +1,6 @@
 // Guarda as telas no celular para o app abrir mesmo sem internet.
 // Com internet, sempre busca a versão mais nova primeiro.
-const CACHE = "nosso-bolso-v1";
+const CACHE = "nosso-bolso-v8";
 const ARQUIVOS = ["./", "./index.html", "./app.js"];
 
 self.addEventListener("install", (e) => {
