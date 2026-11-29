@@ -1,5 +1,9 @@
 {
   "appId": "br.casa.contas",
   "appName": "Nosso Bolso",
-  "webDir": "www"
+  "webDir": "www",
+  "server": {
+    "url": "https://luansanchez-del.github.io/Nosso-Bolso/",
+    "cleartext": false
+  }
 }
